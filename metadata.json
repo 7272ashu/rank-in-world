@@ -1,0 +1,6 @@
+{
+  "name": "RANK IN WORLD",
+  "description": "Global cryptocurrency-powered ranking platform where anyone worldwide can claim and hold positions #1 to #1000 across categories using verified USDT payments.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

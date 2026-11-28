@@ -1,0 +1,446 @@
+{
+  "entities": {
+    "User": {
+      "title": "User",
+      "description": "Registered platform user profile (PII isolated to owner and admin).",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "email": { "type": "string", "format": "email", "maxLength": 254 },
+        "displayName": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "country": { "type": "string", "maxLength": 80 },
+        "bio": { "type": "string", "maxLength": 500 },
+        "role": { "type": "string", "enum": ["user", "admin"] },
+        "twoFactorEnabled": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "email", "displayName", "role", "createdAt"]
+    },
+    "UserWallet": {
+      "title": "UserWallet",
+      "description": "Linked cryptocurrency wallet for a user.",
+      "type": "object",
+      "properties": {
+        "ownerUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "provider": { "type": "string", "enum": ["Phantom", "MetaMask", "WalletConnect", "TronLink"] },
+        "network": { "type": "string", "enum": ["solana", "tron", "evm"] },
+        "address": { "type": "string", "minLength": 20, "maxLength": 128 },
+        "verified": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerUid", "provider", "network", "address", "verified", "createdAt"]
+    },
+    "Category": {
+      "title": "Category",
+      "description": "Top-level ranking category.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "minLength": 2, "maxLength": 80 },
+        "slug": { "type": "string", "minLength": 2, "maxLength": 80, "pattern": "^[a-z0-9_\\-]+$" },
+        "description": { "type": "string", "maxLength": 300 },
+        "sortOrder": { "type": "integer" },
+        "enabled": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "name", "slug", "description", "sortOrder", "enabled", "createdAt"]
+    },
+    "Subcategory": {
+      "title": "Subcategory",
+      "description": "Independent 1000-slot leaderboard subcategory.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "categoryId": { "type": "string", "minLength": 1, "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "minLength": 2, "maxLength": 80 },
+        "slug": { "type": "string", "minLength": 2, "maxLength": 80, "pattern": "^[a-z0-9_\\-]+$" },
+        "description": { "type": "string", "maxLength": 300 },
+        "activeCount": { "type": "integer" },
+        "enabled": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "categoryId", "name", "slug", "description", "activeCount", "enabled", "createdAt"]
+    },
+    "RankingPosition": {
+      "title": "RankingPosition",
+      "description": "Occupied ranking slot (#1 to #1000) within a subcategory.",
+      "type": "object",
+      "properties": {
+        "positionId": { "type": "string", "minLength": 3, "maxLength": 100, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "categoryId": { "type": "string", "minLength": 1, "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "subcategoryId": { "type": "string", "minLength": 1, "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "rankNumber": { "type": "integer" },
+        "initialMinPrice": { "type": "number" },
+        "currentAmount": { "type": "number" },
+        "nextMinPrice": { "type": "number" },
+        "status": { "type": "string", "enum": ["occupied", "available"] },
+        "activeEntryId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "projectName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "projectUrl": { "type": "string", "maxLength": 300 },
+        "country": { "type": "string", "maxLength": 80 },
+        "logoUrl": { "type": "string", "maxLength": 200000 },
+        "description": { "type": "string", "maxLength": 400 },
+        "lastOrderId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "lastTxHash": { "type": "string", "minLength": 8, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "positionId", "categoryId", "subcategoryId", "rankNumber", "initialMinPrice",
+        "currentAmount", "nextMinPrice", "status", "activeEntryId", "ownerUid",
+        "projectName", "projectUrl", "country", "description", "lastOrderId", "lastTxHash", "updatedAt"
+      ]
+    },
+    "RankingEntry": {
+      "title": "RankingEntry",
+      "description": "Submitted project/account entry tied to a specific ranking purchase.",
+      "type": "object",
+      "properties": {
+        "entryId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "categoryId": { "type": "string", "minLength": 1, "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "subcategoryId": { "type": "string", "minLength": 1, "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "positionId": { "type": "string", "minLength": 3, "maxLength": 100, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "rankNumber": { "type": "integer" },
+        "projectName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "projectUrl": { "type": "string", "maxLength": 300 },
+        "country": { "type": "string", "maxLength": 80 },
+        "logoUrl": { "type": "string", "maxLength": 200000 },
+        "description": { "type": "string", "maxLength": 400 },
+        "acceptedAmount": { "type": "number" },
+        "orderId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "txHash": { "type": "string", "minLength": 8, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "networkId": { "type": "string", "enum": ["solana", "tron"] },
+        "status": { "type": "string", "enum": ["active", "inactive", "removed"] },
+        "replacedByEntryId": { "type": "string", "maxLength": 128 },
+        "replacedByProjectName": { "type": "string", "maxLength": 120 },
+        "replacedAt": { "type": "string", "format": "date-time" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "entryId", "ownerUid", "categoryId", "subcategoryId", "positionId", "rankNumber",
+        "projectName", "projectUrl", "country", "description", "acceptedAmount",
+        "orderId", "txHash", "networkId", "status", "createdAt", "updatedAt"
+      ]
+    },
+    "RankingHistory": {
+      "title": "RankingHistory",
+      "description": "Immutable permanent log of rank acquisitions and direct replacements.",
+      "type": "object",
+      "properties": {
+        "historyId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "categoryId": { "type": "string", "minLength": 1, "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "subcategoryId": { "type": "string", "minLength": 1, "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "positionId": { "type": "string", "minLength": 3, "maxLength": 100, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "rankNumber": { "type": "integer" },
+        "actionType": { "type": "string", "enum": ["initial_claim", "direct_replacement"] },
+        "previousEntryId": { "type": "string", "maxLength": 128 },
+        "previousOwnerUid": { "type": "string", "maxLength": 128 },
+        "previousProjectName": { "type": "string", "maxLength": 120 },
+        "previousAmount": { "type": "number" },
+        "newEntryId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "newOwnerUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "newProjectName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "newAmount": { "type": "number" },
+        "orderId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "txHash": { "type": "string", "minLength": 8, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "networkId": { "type": "string", "enum": ["solana", "tron"] },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "historyId", "categoryId", "subcategoryId", "positionId", "rankNumber", "actionType",
+        "newEntryId", "newOwnerUid", "newProjectName", "newAmount", "orderId", "txHash", "networkId", "createdAt"
+      ]
+    },
+    "PaymentOrder": {
+      "title": "PaymentOrder",
+      "description": "Immutable snapshot payment order with verification status.",
+      "type": "object",
+      "properties": {
+        "orderId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "categoryId": { "type": "string", "minLength": 1, "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "subcategoryId": { "type": "string", "minLength": 1, "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "positionId": { "type": "string", "minLength": 3, "maxLength": 100, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "rankNumber": { "type": "integer" },
+        "projectName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "projectUrl": { "type": "string", "maxLength": 300 },
+        "country": { "type": "string", "maxLength": 80 },
+        "logoUrl": { "type": "string", "maxLength": 200000 },
+        "description": { "type": "string", "maxLength": 400 },
+        "expectedMinAmount": { "type": "number" },
+        "amount": { "type": "number" },
+        "tokenSymbol": { "type": "string", "maxLength": 16 },
+        "networkId": { "type": "string", "enum": ["solana", "tron"] },
+        "tokenContract": { "type": "string", "minLength": 10, "maxLength": 128 },
+        "destinationAddress": { "type": "string", "minLength": 20, "maxLength": 128 },
+        "paymentMethod": { "type": "string", "enum": ["wallet", "qr"] },
+        "status": {
+          "type": "string",
+          "enum": ["Created", "Awaiting Payment", "Pending Confirmation", "Confirmed", "Failed", "Expired", "Price Changed", "Under Review"]
+        },
+        "txHash": { "type": "string", "maxLength": 128 },
+        "failureReason": { "type": "string", "maxLength": 300 },
+        "verificationMode": { "type": "string", "enum": ["rpc", "devnet", "demo"] },
+        "expiresAt": { "type": "string", "format": "date-time" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "orderId", "ownerUid", "categoryId", "subcategoryId", "positionId", "rankNumber",
+        "projectName", "expectedMinAmount", "amount", "tokenSymbol", "networkId", "tokenContract",
+        "destinationAddress", "paymentMethod", "status", "verificationMode", "expiresAt", "createdAt", "updatedAt"
+      ]
+    },
+    "BlockchainTransaction": {
+      "title": "BlockchainTransaction",
+      "description": "Unique verified transaction hash ledger preventing duplicate replay.",
+      "type": "object",
+      "properties": {
+        "txHash": { "type": "string", "minLength": 8, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "orderId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "networkId": { "type": "string", "enum": ["solana", "tron"] },
+        "tokenContract": { "type": "string", "minLength": 10, "maxLength": 128 },
+        "destinationAddress": { "type": "string", "minLength": 20, "maxLength": 128 },
+        "amount": { "type": "number" },
+        "confirmations": { "type": "integer" },
+        "mode": { "type": "string", "enum": ["rpc", "devnet", "demo"] },
+        "verifiedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["txHash", "orderId", "ownerUid", "networkId", "tokenContract", "destinationAddress", "amount", "confirmations", "mode", "verifiedAt"]
+    },
+    "PaymentAddress": {
+      "title": "PaymentAddress",
+      "description": "Admin-managed receiving wallet configuration per network.",
+      "type": "object",
+      "properties": {
+        "networkId": { "type": "string", "enum": ["solana", "tron"] },
+        "networkName": { "type": "string", "maxLength": 80 },
+        "address": { "type": "string", "minLength": 20, "maxLength": 128 },
+        "tokenSymbol": { "type": "string", "maxLength": 16 },
+        "tokenContract": { "type": "string", "minLength": 10, "maxLength": 128 },
+        "enabled": { "type": "boolean" },
+        "updatedByUid": { "type": "string", "maxLength": 128 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["networkId", "networkName", "address", "tokenSymbol", "tokenContract", "enabled", "updatedAt"]
+    },
+    "SupportedNetwork": {
+      "title": "SupportedNetwork",
+      "description": "Supported blockchain network registry.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 32, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "maxLength": 80 },
+        "chainType": { "type": "string", "enum": ["solana", "tron", "evm"] },
+        "rpcLabel": { "type": "string", "maxLength": 100 },
+        "minConfirmations": { "type": "integer" },
+        "enabled": { "type": "boolean" }
+      },
+      "required": ["id", "name", "chainType", "minConfirmations", "enabled"]
+    },
+    "SupportedToken": {
+      "title": "SupportedToken",
+      "description": "Supported token contract or mint configuration.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "symbol": { "type": "string", "maxLength": 16 },
+        "networkId": { "type": "string", "maxLength": 32 },
+        "contractAddress": { "type": "string", "maxLength": 128 },
+        "decimals": { "type": "integer" },
+        "enabled": { "type": "boolean" }
+      },
+      "required": ["id", "symbol", "networkId", "contractAddress", "decimals", "enabled"]
+    },
+    "Notification": {
+      "title": "Notification",
+      "description": "User-facing notification on payment confirmation or rank displacement.",
+      "type": "object",
+      "properties": {
+        "notificationId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "recipientUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "type": { "type": "string", "enum": ["payment_confirmed", "rank_replaced", "dispute_update", "system"] },
+        "title": { "type": "string", "maxLength": 120 },
+        "message": { "type": "string", "maxLength": 400 },
+        "categoryId": { "type": "string", "maxLength": 64 },
+        "subcategoryId": { "type": "string", "maxLength": 64 },
+        "rankNumber": { "type": "integer" },
+        "read": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["notificationId", "recipientUid", "type", "title", "message", "read", "createdAt"]
+    },
+    "AdminUser": {
+      "title": "AdminUser",
+      "description": "Authorized admin role assignment.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "email": { "type": "string", "format": "email", "maxLength": 254 },
+        "role": { "type": "string", "enum": ["super_admin", "moderator", "finance_admin"] },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "email", "role", "createdAt"]
+    },
+    "AdminAuditLog": {
+      "title": "AdminAuditLog",
+      "description": "Immutable log of sensitive administrative actions.",
+      "type": "object",
+      "properties": {
+        "logId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "adminUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "adminEmail": { "type": "string", "maxLength": 254 },
+        "action": { "type": "string", "maxLength": 120 },
+        "targetType": { "type": "string", "maxLength": 64 },
+        "targetId": { "type": "string", "maxLength": 128 },
+        "summary": { "type": "string", "maxLength": 400 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["logId", "adminUid", "adminEmail", "action", "targetType", "targetId", "summary", "createdAt"]
+    },
+    "Report": {
+      "title": "Report",
+      "description": "Content moderation report submitted by users.",
+      "type": "object",
+      "properties": {
+        "reportId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "reporterUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "positionId": { "type": "string", "maxLength": 100 },
+        "reason": { "type": "string", "maxLength": 300 },
+        "status": { "type": "string", "enum": ["open", "reviewed", "dismissed", "removed"] },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["reportId", "reporterUid", "positionId", "reason", "status", "createdAt"]
+    },
+    "Dispute": {
+      "title": "Dispute",
+      "description": "Payment or ranking dispute record.",
+      "type": "object",
+      "properties": {
+        "disputeId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "orderId": { "type": "string", "maxLength": 128 },
+        "subject": { "type": "string", "maxLength": 120 },
+        "details": { "type": "string", "maxLength": 500 },
+        "status": { "type": "string", "enum": ["open", "investigating", "resolved", "rejected"] },
+        "resolutionNote": { "type": "string", "maxLength": 300 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["disputeId", "ownerUid", "orderId", "subject", "details", "status", "createdAt"]
+    },
+    "Refund": {
+      "title": "Refund",
+      "description": "Manual refund tracking record for invalid/overpaid erroneous transfers.",
+      "type": "object",
+      "properties": {
+        "refundId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "orderId": { "type": "string", "maxLength": 128 },
+        "amount": { "type": "number" },
+        "networkId": { "type": "string", "enum": ["solana", "tron"] },
+        "destinationAddress": { "type": "string", "maxLength": 128 },
+        "reason": { "type": "string", "maxLength": 300 },
+        "status": { "type": "string", "enum": ["requested", "approved", "processed", "denied"] },
+        "txHash": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["refundId", "ownerUid", "orderId", "amount", "networkId", "reason", "status", "createdAt"]
+    },
+    "WebsiteSetting": {
+      "title": "WebsiteSetting",
+      "description": "Global platform configuration.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 64 },
+        "demoModeEnabled": { "type": "boolean" },
+        "maintenanceMode": { "type": "boolean" },
+        "orderExpiryMinutes": { "type": "integer" },
+        "requireAdmin2FA": { "type": "boolean" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "demoModeEnabled", "maintenanceMode", "orderExpiryMinutes", "requireAdmin2FA", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/User" },
+      "description": "User profiles restricted strictly to owner or admin."
+    },
+    "/user_wallets/{walletId}": {
+      "schema": { "$ref": "#/entities/UserWallet" },
+      "description": "User-linked crypto wallet addresses."
+    },
+    "/categories/{categoryId}": {
+      "schema": { "$ref": "#/entities/Category" },
+      "description": "Public top-level categories."
+    },
+    "/subcategories/{subcategoryId}": {
+      "schema": { "$ref": "#/entities/Subcategory" },
+      "description": "Public subcategories (each has 1000 ranking slots)."
+    },
+    "/ranking_positions/{positionId}": {
+      "schema": { "$ref": "#/entities/RankingPosition" },
+      "description": "Active occupied positions #1-#1000 per subcategory."
+    },
+    "/ranking_entries/{entryId}": {
+      "schema": { "$ref": "#/entities/RankingEntry" },
+      "description": "All active and inactive submitted project entries."
+    },
+    "/ranking_history/{historyId}": {
+      "schema": { "$ref": "#/entities/RankingHistory" },
+      "description": "Immutable audit history of all rank purchases and replacements."
+    },
+    "/payment_orders/{orderId}": {
+      "schema": { "$ref": "#/entities/PaymentOrder" },
+      "description": "Payment orders with immutable destination wallet snapshot."
+    },
+    "/blockchain_transactions/{txHash}": {
+      "schema": { "$ref": "#/entities/BlockchainTransaction" },
+      "description": "Unique transaction hash ledger preventing duplicate replays."
+    },
+    "/payment_addresses/{networkId}": {
+      "schema": { "$ref": "#/entities/PaymentAddress" },
+      "description": "Admin-managed receiving wallet addresses."
+    },
+    "/supported_networks/{networkId}": {
+      "schema": { "$ref": "#/entities/SupportedNetwork" },
+      "description": "Supported blockchain networks."
+    },
+    "/supported_tokens/{tokenId}": {
+      "schema": { "$ref": "#/entities/SupportedToken" },
+      "description": "Supported token contracts/mints."
+    },
+    "/notifications/{notificationId}": {
+      "schema": { "$ref": "#/entities/Notification" },
+      "description": "Private user notifications."
+    },
+    "/admin_users/{uid}": {
+      "schema": { "$ref": "#/entities/AdminUser" },
+      "description": "Admin role registry."
+    },
+    "/admin_audit_logs/{logId}": {
+      "schema": { "$ref": "#/entities/AdminAuditLog" },
+      "description": "Immutable admin audit logs."
+    },
+    "/reports/{reportId}": {
+      "schema": { "$ref": "#/entities/Report" },
+      "description": "Content moderation reports."
+    },
+    "/disputes/{disputeId}": {
+      "schema": { "$ref": "#/entities/Dispute" },
+      "description": "User payment/ranking disputes."
+    },
+    "/refunds/{refundId}": {
+      "schema": { "$ref": "#/entities/Refund" },
+      "description": "Erroneous transfer refund requests."
+    },
+    "/website_settings/{settingId}": {
+      "schema": { "$ref": "#/entities/WebsiteSetting" },
+      "description": "Global platform operational settings."
+    }
+  }
+}

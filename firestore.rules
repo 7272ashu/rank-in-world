@@ -1,0 +1,727 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global Safety Net (Default Deny)
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Connection check document
+    match /test/{docId} {
+      allow get: if docId == 'connection';
+      allow list, write: if false;
+    }
+
+    // =========================================================================
+    // Global Hardened Primitives
+    // =========================================================================
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(uid) {
+      return isVerifiedUser() && request.auth.uid == uid;
+    }
+
+    function isAdmin() {
+      return isVerifiedUser() && (
+        exists(/databases/$(database)/documents/admin_users/$(request.auth.uid)) ||
+        request.auth.token.email == 'ashwani9988@gmail.com'
+      );
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isNonEmptyString(val, minLen, maxLen) {
+      return val is string && val.size() >= minLen && val.size() <= maxLen;
+    }
+
+    // =========================================================================
+    // Validation Blueprints (Anti-Update-Gap)
+    // =========================================================================
+    function isValidUser(data) {
+      return data.keys().hasAll(['uid', 'email', 'displayName', 'role', 'createdAt']) &&
+        data.keys().hasOnly(['uid', 'email', 'displayName', 'country', 'bio', 'role', 'twoFactorEnabled', 'createdAt', 'updatedAt']) &&
+        isValidId(data.uid) &&
+        isNonEmptyString(data.email, 3, 254) &&
+        isNonEmptyString(data.displayName, 1, 100) &&
+        (!('country' in data) || isNonEmptyString(data.country, 0, 80)) &&
+        (!('bio' in data) || isNonEmptyString(data.bio, 0, 500)) &&
+        data.role in ['user', 'admin'] &&
+        (!('twoFactorEnabled' in data) || data.twoFactorEnabled is bool) &&
+        isNonEmptyString(data.createdAt, 10, 64) &&
+        (!('updatedAt' in data) || isNonEmptyString(data.updatedAt, 10, 64));
+    }
+
+    function isValidUserWallet(data) {
+      return data.keys().hasAll(['ownerUid', 'provider', 'network', 'address', 'verified', 'createdAt']) &&
+        data.keys().hasOnly(['ownerUid', 'provider', 'network', 'address', 'verified', 'createdAt']) &&
+        isValidId(data.ownerUid) &&
+        data.provider in ['Phantom', 'MetaMask', 'WalletConnect', 'TronLink'] &&
+        data.network in ['solana', 'tron', 'evm'] &&
+        isNonEmptyString(data.address, 20, 128) &&
+        data.verified is bool &&
+        isNonEmptyString(data.createdAt, 10, 64);
+    }
+
+    function isValidCategory(data) {
+      return data.keys().hasAll(['id', 'name', 'slug', 'description', 'sortOrder', 'enabled', 'createdAt']) &&
+        data.keys().hasOnly(['id', 'name', 'slug', 'description', 'sortOrder', 'enabled', 'createdAt']) &&
+        isValidId(data.id) &&
+        isNonEmptyString(data.name, 2, 80) &&
+        isNonEmptyString(data.slug, 2, 80) &&
+        isNonEmptyString(data.description, 1, 300) &&
+        data.sortOrder is int &&
+        data.enabled is bool &&
+        isNonEmptyString(data.createdAt, 10, 64);
+    }
+
+    function isValidSubcategory(data) {
+      return data.keys().hasAll(['id', 'categoryId', 'name', 'slug', 'description', 'activeCount', 'enabled', 'createdAt']) &&
+        data.keys().hasOnly(['id', 'categoryId', 'name', 'slug', 'description', 'activeCount', 'enabled', 'createdAt']) &&
+        isValidId(data.id) &&
+        isValidId(data.categoryId) &&
+        isNonEmptyString(data.name, 2, 80) &&
+        isNonEmptyString(data.slug, 2, 80) &&
+        isNonEmptyString(data.description, 1, 300) &&
+        data.activeCount is int &&
+        data.activeCount >= 0 &&
+        data.activeCount <= 1000 &&
+        data.enabled is bool &&
+        isNonEmptyString(data.createdAt, 10, 64);
+    }
+
+    function isValidRankingPosition(data) {
+      return data.keys().hasAll([
+        'positionId', 'categoryId', 'subcategoryId', 'rankNumber', 'initialMinPrice',
+        'currentAmount', 'nextMinPrice', 'status', 'activeEntryId', 'ownerUid',
+        'projectName', 'projectUrl', 'country', 'description', 'lastOrderId', 'lastTxHash', 'updatedAt'
+      ]) &&
+      data.keys().hasOnly([
+        'positionId', 'categoryId', 'subcategoryId', 'rankNumber', 'initialMinPrice',
+        'currentAmount', 'nextMinPrice', 'status', 'activeEntryId', 'ownerUid',
+        'projectName', 'projectUrl', 'country', 'logoUrl', 'description', 'lastOrderId', 'lastTxHash', 'updatedAt'
+      ]) &&
+      isValidId(data.positionId) &&
+      isValidId(data.categoryId) &&
+      isValidId(data.subcategoryId) &&
+      data.rankNumber is int &&
+      data.rankNumber >= 1 &&
+      data.rankNumber <= 1000 &&
+      data.initialMinPrice is number &&
+      data.initialMinPrice >= 1 &&
+      data.currentAmount is number &&
+      data.currentAmount >= data.initialMinPrice &&
+      data.nextMinPrice is number &&
+      data.nextMinPrice >= data.currentAmount + 1 &&
+      data.status in ['occupied', 'available'] &&
+      isValidId(data.activeEntryId) &&
+      isValidId(data.ownerUid) &&
+      isNonEmptyString(data.projectName, 1, 120) &&
+      isNonEmptyString(data.projectUrl, 1, 300) &&
+      isNonEmptyString(data.country, 1, 80) &&
+      (!('logoUrl' in data) || isNonEmptyString(data.logoUrl, 0, 200000)) &&
+      isNonEmptyString(data.description, 1, 400) &&
+      isValidId(data.lastOrderId) &&
+      isValidId(data.lastTxHash) &&
+      isNonEmptyString(data.updatedAt, 10, 64);
+    }
+
+    function isValidRankingEntry(data) {
+      return data.keys().hasAll([
+        'entryId', 'ownerUid', 'categoryId', 'subcategoryId', 'positionId', 'rankNumber',
+        'projectName', 'projectUrl', 'country', 'description', 'acceptedAmount',
+        'orderId', 'txHash', 'networkId', 'status', 'createdAt', 'updatedAt'
+      ]) &&
+      data.keys().hasOnly([
+        'entryId', 'ownerUid', 'categoryId', 'subcategoryId', 'positionId', 'rankNumber',
+        'projectName', 'projectUrl', 'country', 'logoUrl', 'description', 'acceptedAmount',
+        'orderId', 'txHash', 'networkId', 'status', 'replacedByEntryId', 'replacedByProjectName',
+        'replacedAt', 'createdAt', 'updatedAt'
+      ]) &&
+      isValidId(data.entryId) &&
+      isValidId(data.ownerUid) &&
+      isValidId(data.categoryId) &&
+      isValidId(data.subcategoryId) &&
+      isValidId(data.positionId) &&
+      data.rankNumber is int &&
+      data.rankNumber >= 1 &&
+      data.rankNumber <= 1000 &&
+      isNonEmptyString(data.projectName, 1, 120) &&
+      isNonEmptyString(data.projectUrl, 1, 300) &&
+      isNonEmptyString(data.country, 1, 80) &&
+      (!('logoUrl' in data) || isNonEmptyString(data.logoUrl, 0, 200000)) &&
+      isNonEmptyString(data.description, 1, 400) &&
+      data.acceptedAmount is number &&
+      data.acceptedAmount >= 1 &&
+      isValidId(data.orderId) &&
+      isValidId(data.txHash) &&
+      data.networkId in ['solana', 'tron'] &&
+      data.status in ['active', 'inactive', 'removed'] &&
+      (!('replacedByEntryId' in data) || isNonEmptyString(data.replacedByEntryId, 0, 128)) &&
+      (!('replacedByProjectName' in data) || isNonEmptyString(data.replacedByProjectName, 0, 120)) &&
+      (!('replacedAt' in data) || isNonEmptyString(data.replacedAt, 0, 64)) &&
+      isNonEmptyString(data.createdAt, 10, 64) &&
+      isNonEmptyString(data.updatedAt, 10, 64);
+    }
+
+    function isValidRankingHistory(data) {
+      return data.keys().hasAll([
+        'historyId', 'categoryId', 'subcategoryId', 'positionId', 'rankNumber', 'actionType',
+        'newEntryId', 'newOwnerUid', 'newProjectName', 'newAmount', 'orderId', 'txHash', 'networkId', 'createdAt'
+      ]) &&
+      data.keys().hasOnly([
+        'historyId', 'categoryId', 'subcategoryId', 'positionId', 'rankNumber', 'actionType',
+        'previousEntryId', 'previousOwnerUid', 'previousProjectName', 'previousAmount',
+        'newEntryId', 'newOwnerUid', 'newProjectName', 'newAmount', 'orderId', 'txHash', 'networkId', 'createdAt'
+      ]) &&
+      isValidId(data.historyId) &&
+      isValidId(data.categoryId) &&
+      isValidId(data.subcategoryId) &&
+      isValidId(data.positionId) &&
+      data.rankNumber is int &&
+      data.rankNumber >= 1 &&
+      data.rankNumber <= 1000 &&
+      data.actionType in ['initial_claim', 'direct_replacement'] &&
+      (!('previousEntryId' in data) || isNonEmptyString(data.previousEntryId, 0, 128)) &&
+      (!('previousOwnerUid' in data) || isNonEmptyString(data.previousOwnerUid, 0, 128)) &&
+      (!('previousProjectName' in data) || isNonEmptyString(data.previousProjectName, 0, 120)) &&
+      (!('previousAmount' in data) || data.previousAmount is number) &&
+      isValidId(data.newEntryId) &&
+      isValidId(data.newOwnerUid) &&
+      isNonEmptyString(data.newProjectName, 1, 120) &&
+      data.newAmount is number &&
+      data.newAmount >= 1 &&
+      isValidId(data.orderId) &&
+      isValidId(data.txHash) &&
+      data.networkId in ['solana', 'tron'] &&
+      isNonEmptyString(data.createdAt, 10, 64);
+    }
+
+    function isValidPaymentOrder(data) {
+      return data.keys().hasAll([
+        'orderId', 'ownerUid', 'categoryId', 'subcategoryId', 'positionId', 'rankNumber',
+        'projectName', 'expectedMinAmount', 'amount', 'tokenSymbol', 'networkId', 'tokenContract',
+        'destinationAddress', 'paymentMethod', 'status', 'verificationMode', 'expiresAt', 'createdAt', 'updatedAt'
+      ]) &&
+      data.keys().hasOnly([
+        'orderId', 'ownerUid', 'categoryId', 'subcategoryId', 'positionId', 'rankNumber',
+        'projectName', 'projectUrl', 'country', 'logoUrl', 'description',
+        'expectedMinAmount', 'amount', 'tokenSymbol', 'networkId', 'tokenContract',
+        'destinationAddress', 'paymentMethod', 'status', 'txHash', 'failureReason',
+        'verificationMode', 'expiresAt', 'createdAt', 'updatedAt'
+      ]) &&
+      isValidId(data.orderId) &&
+      isValidId(data.ownerUid) &&
+      isValidId(data.categoryId) &&
+      isValidId(data.subcategoryId) &&
+      isValidId(data.positionId) &&
+      data.rankNumber is int &&
+      data.rankNumber >= 1 &&
+      data.rankNumber <= 1000 &&
+      isNonEmptyString(data.projectName, 1, 120) &&
+      (!('projectUrl' in data) || isNonEmptyString(data.projectUrl, 0, 300)) &&
+      (!('country' in data) || isNonEmptyString(data.country, 0, 80)) &&
+      (!('logoUrl' in data) || isNonEmptyString(data.logoUrl, 0, 200000)) &&
+      (!('description' in data) || isNonEmptyString(data.description, 0, 400)) &&
+      data.expectedMinAmount is number &&
+      data.expectedMinAmount >= 1 &&
+      data.amount is number &&
+      data.amount >= 1 &&
+      isNonEmptyString(data.tokenSymbol, 2, 16) &&
+      data.networkId in ['solana', 'tron'] &&
+      isNonEmptyString(data.tokenContract, 10, 128) &&
+      isNonEmptyString(data.destinationAddress, 20, 128) &&
+      data.paymentMethod in ['wallet', 'qr'] &&
+      data.status in ['Created', 'Awaiting Payment', 'Pending Confirmation', 'Confirmed', 'Failed', 'Expired', 'Price Changed', 'Under Review'] &&
+      (!('txHash' in data) || isNonEmptyString(data.txHash, 0, 128)) &&
+      (!('failureReason' in data) || isNonEmptyString(data.failureReason, 0, 300)) &&
+      data.verificationMode in ['rpc', 'devnet', 'demo'] &&
+      isNonEmptyString(data.expiresAt, 10, 64) &&
+      isNonEmptyString(data.createdAt, 10, 64) &&
+      isNonEmptyString(data.updatedAt, 10, 64);
+    }
+
+    function isValidBlockchainTransaction(data) {
+      return data.keys().hasAll([
+        'txHash', 'orderId', 'ownerUid', 'networkId', 'tokenContract', 'destinationAddress', 'amount', 'confirmations', 'mode', 'verifiedAt'
+      ]) &&
+      data.keys().hasOnly([
+        'txHash', 'orderId', 'ownerUid', 'networkId', 'tokenContract', 'destinationAddress', 'amount', 'confirmations', 'mode', 'verifiedAt'
+      ]) &&
+      isValidId(data.txHash) &&
+      isValidId(data.orderId) &&
+      isValidId(data.ownerUid) &&
+      data.networkId in ['solana', 'tron'] &&
+      isNonEmptyString(data.tokenContract, 10, 128) &&
+      isNonEmptyString(data.destinationAddress, 20, 128) &&
+      data.amount is number &&
+      data.amount >= 1 &&
+      data.confirmations is int &&
+      data.confirmations >= 1 &&
+      data.mode in ['rpc', 'devnet', 'demo'] &&
+      isNonEmptyString(data.verifiedAt, 10, 64);
+    }
+
+    function isValidPaymentAddress(data) {
+      return data.keys().hasAll(['networkId', 'networkName', 'address', 'tokenSymbol', 'tokenContract', 'enabled', 'updatedAt']) &&
+        data.keys().hasOnly(['networkId', 'networkName', 'address', 'tokenSymbol', 'tokenContract', 'enabled', 'updatedByUid', 'updatedAt']) &&
+        data.networkId in ['solana', 'tron'] &&
+        isNonEmptyString(data.networkName, 2, 80) &&
+        isNonEmptyString(data.address, 20, 128) &&
+        isNonEmptyString(data.tokenSymbol, 2, 16) &&
+        isNonEmptyString(data.tokenContract, 10, 128) &&
+        data.enabled is bool &&
+        (!('updatedByUid' in data) || isNonEmptyString(data.updatedByUid, 0, 128)) &&
+        isNonEmptyString(data.updatedAt, 10, 64);
+    }
+
+    function isValidSupportedNetwork(data) {
+      return data.keys().hasAll(['id', 'name', 'chainType', 'minConfirmations', 'enabled']) &&
+        data.keys().hasOnly(['id', 'name', 'chainType', 'rpcLabel', 'minConfirmations', 'enabled']) &&
+        isValidId(data.id) &&
+        isNonEmptyString(data.name, 2, 80) &&
+        data.chainType in ['solana', 'tron', 'evm'] &&
+        (!('rpcLabel' in data) || isNonEmptyString(data.rpcLabel, 0, 100)) &&
+        data.minConfirmations is int &&
+        data.minConfirmations >= 1 &&
+        data.enabled is bool;
+    }
+
+    function isValidSupportedToken(data) {
+      return data.keys().hasAll(['id', 'symbol', 'networkId', 'contractAddress', 'decimals', 'enabled']) &&
+        data.keys().hasOnly(['id', 'symbol', 'networkId', 'contractAddress', 'decimals', 'enabled']) &&
+        isValidId(data.id) &&
+        isNonEmptyString(data.symbol, 2, 16) &&
+        isNonEmptyString(data.networkId, 2, 32) &&
+        isNonEmptyString(data.contractAddress, 6, 128) &&
+        data.decimals is int &&
+        data.decimals >= 0 &&
+        data.decimals <= 18 &&
+        data.enabled is bool;
+    }
+
+    function isValidNotification(data) {
+      return data.keys().hasAll(['notificationId', 'recipientUid', 'type', 'title', 'message', 'read', 'createdAt']) &&
+        data.keys().hasOnly(['notificationId', 'recipientUid', 'type', 'title', 'message', 'categoryId', 'subcategoryId', 'rankNumber', 'read', 'createdAt']) &&
+        isValidId(data.notificationId) &&
+        isValidId(data.recipientUid) &&
+        data.type in ['payment_confirmed', 'rank_replaced', 'dispute_update', 'system'] &&
+        isNonEmptyString(data.title, 1, 120) &&
+        isNonEmptyString(data.message, 1, 400) &&
+        (!('categoryId' in data) || isNonEmptyString(data.categoryId, 0, 64)) &&
+        (!('subcategoryId' in data) || isNonEmptyString(data.subcategoryId, 0, 64)) &&
+        (!('rankNumber' in data) || (data.rankNumber is int && data.rankNumber >= 1 && data.rankNumber <= 1000)) &&
+        data.read is bool &&
+        isNonEmptyString(data.createdAt, 10, 64);
+    }
+
+    function isValidAdminUser(data) {
+      return data.keys().hasAll(['uid', 'email', 'role', 'createdAt']) &&
+        data.keys().hasOnly(['uid', 'email', 'role', 'createdAt']) &&
+        isValidId(data.uid) &&
+        isNonEmptyString(data.email, 3, 254) &&
+        data.role in ['super_admin', 'moderator', 'finance_admin'] &&
+        isNonEmptyString(data.createdAt, 10, 64);
+    }
+
+    function isValidAdminAuditLog(data) {
+      return data.keys().hasAll(['logId', 'adminUid', 'adminEmail', 'action', 'targetType', 'targetId', 'summary', 'createdAt']) &&
+        data.keys().hasOnly(['logId', 'adminUid', 'adminEmail', 'action', 'targetType', 'targetId', 'summary', 'createdAt']) &&
+        isValidId(data.logId) &&
+        isValidId(data.adminUid) &&
+        isNonEmptyString(data.adminEmail, 3, 254) &&
+        isNonEmptyString(data.action, 2, 120) &&
+        isNonEmptyString(data.targetType, 2, 64) &&
+        isNonEmptyString(data.targetId, 1, 128) &&
+        isNonEmptyString(data.summary, 2, 400) &&
+        isNonEmptyString(data.createdAt, 10, 64);
+    }
+
+    function isValidReport(data) {
+      return data.keys().hasAll(['reportId', 'reporterUid', 'positionId', 'reason', 'status', 'createdAt']) &&
+        data.keys().hasOnly(['reportId', 'reporterUid', 'positionId', 'reason', 'status', 'createdAt']) &&
+        isValidId(data.reportId) &&
+        isValidId(data.reporterUid) &&
+        isNonEmptyString(data.positionId, 3, 100) &&
+        isNonEmptyString(data.reason, 4, 300) &&
+        data.status in ['open', 'reviewed', 'dismissed', 'removed'] &&
+        isNonEmptyString(data.createdAt, 10, 64);
+    }
+
+    function isValidDispute(data) {
+      return data.keys().hasAll(['disputeId', 'ownerUid', 'orderId', 'subject', 'details', 'status', 'createdAt']) &&
+        data.keys().hasOnly(['disputeId', 'ownerUid', 'orderId', 'subject', 'details', 'status', 'resolutionNote', 'createdAt']) &&
+        isValidId(data.disputeId) &&
+        isValidId(data.ownerUid) &&
+        isNonEmptyString(data.orderId, 1, 128) &&
+        isNonEmptyString(data.subject, 2, 120) &&
+        isNonEmptyString(data.details, 4, 500) &&
+        data.status in ['open', 'investigating', 'resolved', 'rejected'] &&
+        (!('resolutionNote' in data) || isNonEmptyString(data.resolutionNote, 0, 300)) &&
+        isNonEmptyString(data.createdAt, 10, 64);
+    }
+
+    function isValidRefund(data) {
+      return data.keys().hasAll(['refundId', 'ownerUid', 'orderId', 'amount', 'networkId', 'reason', 'status', 'createdAt']) &&
+        data.keys().hasOnly(['refundId', 'ownerUid', 'orderId', 'amount', 'networkId', 'destinationAddress', 'reason', 'status', 'txHash', 'createdAt']) &&
+        isValidId(data.refundId) &&
+        isValidId(data.ownerUid) &&
+        isNonEmptyString(data.orderId, 1, 128) &&
+        data.amount is number &&
+        data.amount > 0 &&
+        data.networkId in ['solana', 'tron'] &&
+        (!('destinationAddress' in data) || isNonEmptyString(data.destinationAddress, 0, 128)) &&
+        isNonEmptyString(data.reason, 4, 300) &&
+        data.status in ['requested', 'approved', 'processed', 'denied'] &&
+        (!('txHash' in data) || isNonEmptyString(data.txHash, 0, 128)) &&
+        isNonEmptyString(data.createdAt, 10, 64);
+    }
+
+    function isValidWebsiteSetting(data) {
+      return data.keys().hasAll(['id', 'demoModeEnabled', 'maintenanceMode', 'orderExpiryMinutes', 'requireAdmin2FA', 'updatedAt']) &&
+        data.keys().hasOnly(['id', 'demoModeEnabled', 'maintenanceMode', 'orderExpiryMinutes', 'requireAdmin2FA', 'updatedAt']) &&
+        isNonEmptyString(data.id, 1, 64) &&
+        data.demoModeEnabled is bool &&
+        data.maintenanceMode is bool &&
+        data.orderExpiryMinutes is int &&
+        data.orderExpiryMinutes >= 5 &&
+        data.orderExpiryMinutes <= 120 &&
+        data.requireAdmin2FA is bool &&
+        isNonEmptyString(data.updatedAt, 10, 64);
+    }
+
+    // =========================================================================
+    // Collection Rules
+    // =========================================================================
+
+    // Users: strict PII isolation
+    match /users/{userId} {
+      allow get: if isValidId(userId) && (isOwner(userId) || isAdmin());
+      allow list: if isAdmin();
+      allow create: if isValidId(userId) &&
+        isOwner(userId) &&
+        isValidUser(incoming()) &&
+        incoming().uid == userId &&
+        incoming().role == 'user';
+      allow update: if isValidId(userId) &&
+        isValidUser(incoming()) &&
+        incoming().uid == existing().uid &&
+        incoming().createdAt == existing().createdAt &&
+        (
+          isAdmin() ||
+          (
+            isOwner(userId) &&
+            incoming().role == existing().role &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'country', 'bio', 'twoFactorEnabled', 'updatedAt'])
+          )
+        );
+      allow delete: if false;
+    }
+
+    // User Wallets
+    match /user_wallets/{walletId} {
+      allow get: if isValidId(walletId) && (isOwner(existing().ownerUid) || isAdmin());
+      allow list: if isVerifiedUser() && (resource.data.ownerUid == request.auth.uid || isAdmin());
+      allow create: if isValidId(walletId) &&
+        isVerifiedUser() &&
+        isValidUserWallet(incoming()) &&
+        incoming().ownerUid == request.auth.uid;
+      allow update: if isValidId(walletId) &&
+        isValidUserWallet(incoming()) &&
+        incoming().ownerUid == existing().ownerUid &&
+        (isOwner(existing().ownerUid) || isAdmin()) &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['verified']);
+      allow delete: if isValidId(walletId) && (isOwner(existing().ownerUid) || isAdmin());
+    }
+
+    // Categories & Subcategories (Public Read, Admin Write)
+    match /categories/{categoryId} {
+      allow get: if isValidId(categoryId);
+      allow list: if true;
+      allow create, update: if isValidId(categoryId) && isAdmin() && isValidCategory(incoming());
+      allow delete: if isValidId(categoryId) && isAdmin();
+    }
+
+    match /subcategories/{subcategoryId} {
+      allow get: if isValidId(subcategoryId);
+      allow list: if true;
+      allow create: if isValidId(subcategoryId) && isAdmin() && isValidSubcategory(incoming());
+      allow update: if isValidId(subcategoryId) &&
+        isValidSubcategory(incoming()) && (
+          isAdmin() ||
+          (
+            isVerifiedUser() &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['activeCount']) &&
+            incoming().activeCount >= existing().activeCount &&
+            incoming().activeCount <= existing().activeCount + 1
+          )
+        );
+      allow delete: if isValidId(subcategoryId) && isAdmin();
+    }
+
+    // Ranking Positions (#1 - #1000 per subcategory)
+    match /ranking_positions/{positionId} {
+      allow get: if isValidId(positionId);
+      allow list: if true;
+      allow create: if isValidId(positionId) &&
+        isVerifiedUser() &&
+        isValidRankingPosition(incoming()) &&
+        incoming().positionId == positionId &&
+        incoming().ownerUid == request.auth.uid &&
+        incoming().status == 'occupied' &&
+        incoming().currentAmount >= incoming().initialMinPrice &&
+        getAfter(/databases/$(database)/documents/payment_orders/$(incoming().lastOrderId)).data.status == 'Confirmed' &&
+        getAfter(/databases/$(database)/documents/payment_orders/$(incoming().lastOrderId)).data.ownerUid == request.auth.uid &&
+        getAfter(/databases/$(database)/documents/payment_orders/$(incoming().lastOrderId)).data.positionId == positionId &&
+        getAfter(/databases/$(database)/documents/payment_orders/$(incoming().lastOrderId)).data.amount == incoming().currentAmount &&
+        existsAfter(/databases/$(database)/documents/blockchain_transactions/$(incoming().lastTxHash));
+      allow update: if isValidId(positionId) &&
+        isVerifiedUser() &&
+        isValidRankingPosition(incoming()) &&
+        incoming().positionId == existing().positionId &&
+        incoming().categoryId == existing().categoryId &&
+        incoming().subcategoryId == existing().subcategoryId &&
+        incoming().rankNumber == existing().rankNumber &&
+        incoming().initialMinPrice == existing().initialMinPrice && (
+          isAdmin() ||
+          (
+            incoming().ownerUid == request.auth.uid &&
+            incoming().status == 'occupied' &&
+            incoming().currentAmount >= existing().nextMinPrice &&
+            incoming().activeEntryId != existing().activeEntryId &&
+            getAfter(/databases/$(database)/documents/payment_orders/$(incoming().lastOrderId)).data.status == 'Confirmed' &&
+            getAfter(/databases/$(database)/documents/payment_orders/$(incoming().lastOrderId)).data.ownerUid == request.auth.uid &&
+            getAfter(/databases/$(database)/documents/payment_orders/$(incoming().lastOrderId)).data.positionId == positionId &&
+            getAfter(/databases/$(database)/documents/payment_orders/$(incoming().lastOrderId)).data.amount == incoming().currentAmount &&
+            existsAfter(/databases/$(database)/documents/blockchain_transactions/$(incoming().lastTxHash))
+          )
+        );
+      allow delete: if isValidId(positionId) && isAdmin();
+    }
+
+    // Ranking Entries
+    match /ranking_entries/{entryId} {
+      allow get: if isValidId(entryId);
+      allow list: if true;
+      allow create: if isValidId(entryId) &&
+        isVerifiedUser() &&
+        isValidRankingEntry(incoming()) &&
+        incoming().entryId == entryId &&
+        incoming().ownerUid == request.auth.uid &&
+        incoming().status == 'active' &&
+        getAfter(/databases/$(database)/documents/ranking_positions/$(incoming().positionId)).data.activeEntryId == entryId;
+      allow update: if isValidId(entryId) &&
+        isVerifiedUser() &&
+        isValidRankingEntry(incoming()) &&
+        incoming().entryId == existing().entryId &&
+        incoming().ownerUid == existing().ownerUid &&
+        incoming().positionId == existing().positionId &&
+        incoming().createdAt == existing().createdAt && (
+          isAdmin() ||
+          (
+            existing().status == 'active' &&
+            incoming().status == 'inactive' &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['status', 'replacedByEntryId', 'replacedByProjectName', 'replacedAt', 'updatedAt']) &&
+            incoming().replacedByEntryId != existing().entryId &&
+            getAfter(/databases/$(database)/documents/ranking_positions/$(existing().positionId)).data.activeEntryId == incoming().replacedByEntryId &&
+            getAfter(/databases/$(database)/documents/ranking_positions/$(existing().positionId)).data.ownerUid == request.auth.uid
+          )
+        );
+      allow delete: if false;
+    }
+
+    // Ranking History (Append-Only Immutable Audit Trail)
+    match /ranking_history/{historyId} {
+      allow get: if isValidId(historyId);
+      allow list: if true;
+      allow create: if isValidId(historyId) &&
+        isVerifiedUser() &&
+        isValidRankingHistory(incoming()) &&
+        incoming().historyId == historyId &&
+        incoming().newOwnerUid == request.auth.uid &&
+        getAfter(/databases/$(database)/documents/ranking_positions/$(incoming().positionId)).data.activeEntryId == incoming().newEntryId;
+      allow update, delete: if false;
+    }
+
+    // Payment Orders (Immutable snapshot of destination address, network, token, amount)
+    match /payment_orders/{orderId} {
+      allow get: if isValidId(orderId) && (isOwner(existing().ownerUid) || isAdmin());
+      allow list: if isVerifiedUser() && (resource.data.ownerUid == request.auth.uid || isAdmin());
+      allow create: if isValidId(orderId) &&
+        isVerifiedUser() &&
+        isValidPaymentOrder(incoming()) &&
+        incoming().orderId == orderId &&
+        incoming().ownerUid == request.auth.uid &&
+        incoming().status in ['Created', 'Awaiting Payment'] &&
+        incoming().amount >= incoming().expectedMinAmount;
+      allow update: if isValidId(orderId) &&
+        isVerifiedUser() &&
+        isValidPaymentOrder(incoming()) &&
+        incoming().orderId == existing().orderId &&
+        incoming().ownerUid == existing().ownerUid &&
+        incoming().categoryId == existing().categoryId &&
+        incoming().subcategoryId == existing().subcategoryId &&
+        incoming().positionId == existing().positionId &&
+        incoming().rankNumber == existing().rankNumber &&
+        incoming().expectedMinAmount == existing().expectedMinAmount &&
+        incoming().amount == existing().amount &&
+        incoming().tokenSymbol == existing().tokenSymbol &&
+        incoming().networkId == existing().networkId &&
+        incoming().tokenContract == existing().tokenContract &&
+        incoming().destinationAddress == existing().destinationAddress &&
+        incoming().createdAt == existing().createdAt && (
+          isAdmin() ||
+          (
+            isOwner(existing().ownerUid) &&
+            !(existing().status in ['Confirmed', 'Expired']) &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['status', 'txHash', 'failureReason', 'updatedAt'])
+          )
+        );
+      allow delete: if false;
+    }
+
+    // Blockchain Transactions (Unique txHash Document ID prevents replay/duplicates)
+    match /blockchain_transactions/{txHash} {
+      allow get: if isValidId(txHash) && (isOwner(existing().ownerUid) || isAdmin());
+      allow list: if isVerifiedUser() && (resource.data.ownerUid == request.auth.uid || isAdmin());
+      allow create: if isValidId(txHash) &&
+        isVerifiedUser() &&
+        isValidBlockchainTransaction(incoming()) &&
+        incoming().txHash == txHash &&
+        incoming().ownerUid == request.auth.uid;
+      allow update, delete: if false;
+    }
+
+    // Payment Addresses (Publicly readable non-secret deposit addresses, strictly Admin-writable)
+    match /payment_addresses/{networkId} {
+      allow get: if isValidId(networkId);
+      allow list: if true;
+      allow create, update: if isValidId(networkId) && isAdmin() && isValidPaymentAddress(incoming());
+      allow delete: if false;
+    }
+
+    // Supported Networks & Tokens (Public Read, Admin Write)
+    match /supported_networks/{networkId} {
+      allow get: if isValidId(networkId);
+      allow list: if true;
+      allow create, update: if isValidId(networkId) && isAdmin() && isValidSupportedNetwork(incoming());
+      allow delete: if isValidId(networkId) && isAdmin();
+    }
+
+    match /supported_tokens/{tokenId} {
+      allow get: if isValidId(tokenId);
+      allow list: if true;
+      allow create, update: if isValidId(tokenId) && isAdmin() && isValidSupportedToken(incoming());
+      allow delete: if isValidId(tokenId) && isAdmin();
+    }
+
+    // Notifications (Strictly recipient or admin)
+    match /notifications/{notificationId} {
+      allow get: if isValidId(notificationId) && (isOwner(existing().recipientUid) || isAdmin());
+      allow list: if isVerifiedUser() && (resource.data.recipientUid == request.auth.uid || isAdmin());
+      allow create: if isValidId(notificationId) &&
+        isVerifiedUser() &&
+        isValidNotification(incoming()) &&
+        incoming().notificationId == notificationId && (
+          isAdmin() ||
+          (incoming().type == 'payment_confirmed' && incoming().recipientUid == request.auth.uid) ||
+          (
+            incoming().type == 'rank_replaced' &&
+            incoming().recipientUid != request.auth.uid &&
+            incoming().subcategoryId is string &&
+            incoming().rankNumber is int &&
+            getAfter(/databases/$(database)/documents/ranking_positions/$(incoming().subcategoryId + '__' + string(incoming().rankNumber))).data.ownerUid == request.auth.uid
+          )
+        );
+      allow update: if isValidId(notificationId) &&
+        isValidNotification(incoming()) &&
+        incoming().recipientUid == existing().recipientUid &&
+        (isOwner(existing().recipientUid) || isAdmin()) &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['read']);
+      allow delete: if isValidId(notificationId) && (isOwner(existing().recipientUid) || isAdmin());
+    }
+
+    // Admin Users & Audit Logs
+    match /admin_users/{uid} {
+      allow get: if isValidId(uid) && (isOwner(uid) || isAdmin());
+      allow list: if isAdmin();
+      allow create, update: if isValidId(uid) && isAdmin() && isValidAdminUser(incoming());
+      allow delete: if isValidId(uid) && isAdmin() && uid != request.auth.uid;
+    }
+
+    match /admin_audit_logs/{logId} {
+      allow get, list: if isAdmin();
+      allow create: if isValidId(logId) &&
+        isAdmin() &&
+        isValidAdminAuditLog(incoming()) &&
+        incoming().logId == logId &&
+        incoming().adminUid == request.auth.uid;
+      allow update, delete: if false;
+    }
+
+    // Reports, Disputes, Refunds
+    match /reports/{reportId} {
+      allow get: if isValidId(reportId) && (isOwner(existing().reporterUid) || isAdmin());
+      allow list: if isVerifiedUser() && (resource.data.reporterUid == request.auth.uid || isAdmin());
+      allow create: if isValidId(reportId) &&
+        isVerifiedUser() &&
+        isValidReport(incoming()) &&
+        incoming().reportId == reportId &&
+        incoming().reporterUid == request.auth.uid &&
+        incoming().status == 'open';
+      allow update: if isValidId(reportId) && isAdmin() && isValidReport(incoming());
+      allow delete: if false;
+    }
+
+    match /disputes/{disputeId} {
+      allow get: if isValidId(disputeId) && (isOwner(existing().ownerUid) || isAdmin());
+      allow list: if isVerifiedUser() && (resource.data.ownerUid == request.auth.uid || isAdmin());
+      allow create: if isValidId(disputeId) &&
+        isVerifiedUser() &&
+        isValidDispute(incoming()) &&
+        incoming().disputeId == disputeId &&
+        incoming().ownerUid == request.auth.uid &&
+        incoming().status == 'open';
+      allow update: if isValidId(disputeId) && isAdmin() && isValidDispute(incoming());
+      allow delete: if false;
+    }
+
+    match /refunds/{refundId} {
+      allow get: if isValidId(refundId) && (isOwner(existing().ownerUid) || isAdmin());
+      allow list: if isVerifiedUser() && (resource.data.ownerUid == request.auth.uid || isAdmin());
+      allow create: if isValidId(refundId) &&
+        isVerifiedUser() &&
+        isValidRefund(incoming()) &&
+        incoming().refundId == refundId &&
+        incoming().ownerUid == request.auth.uid &&
+        incoming().status == 'requested';
+      allow update: if isValidId(refundId) && isAdmin() && isValidRefund(incoming());
+      allow delete: if false;
+    }
+
+    // Website Settings
+    match /website_settings/{settingId} {
+      allow get: if isValidId(settingId);
+      allow list: if true;
+      allow create, update: if isValidId(settingId) && isAdmin() && isValidWebsiteSetting(incoming());
+      allow delete: if false;
+    }
+  }
+}
